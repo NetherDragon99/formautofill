@@ -1,339 +1,391 @@
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Loading...</title>
+  <title>Form Auto-Fill Storage Hub</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body {
-      height: 100%;
-      background: radial-gradient(circle at 50% 45%, #1e1e2e 0%, #11111b 70%, #0b0b12 100%);
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #11111b;
       color: #cdd6f4;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-family: system-ui, -apple-system, sans-serif;
       display: flex;
       align-items: center;
       justify-content: center;
-      overflow: hidden;
+      padding: 16px;
     }
-    .loader-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 18px;
-      animation: fadeIn .25s ease-out;
+    .card {
+      width: 100%;
+      max-width: 420px;
+      background: #181825;
+      border: 1px solid #313244;
+      border-radius: 12px;
+      padding: 18px;
+      box-shadow: 0 12px 32px rgba(0,0,0,.5);
+      display: none;
     }
-    .spinner {
-      position: relative;
-      width: 54px;
-      height: 54px;
+    h1 { margin: 0 0 10px; font-size: 16px; color: #89b4fa; }
+    .row {
+      background: #11111b;
+      border: 1px solid #313244;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      font-size: 12px;
+      word-break: break-all;
     }
-    .ring {
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      border: 3px solid transparent;
+    .lbl { color: #a6adc8; font-size: 11px; margin-bottom: 4px; }
+    .val { color: #a6e3a1; font-weight: 700; }
+    .warn { color: #f9e2af; }
+    .actions { display: flex; gap: 8px; margin-top: 12px; }
+    button {
+      flex: 1;
+      padding: 8px 12px;
+      border: none;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 12px;
+      cursor: pointer;
     }
-    .ring-outer {
-      border-top-color: #89b4fa;
-      border-right-color: rgba(137, 180, 250, 0.25);
-      animation: spin 0.9s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
-      filter: drop-shadow(0 0 8px rgba(137, 180, 250, 0.45));
-    }
-    .ring-inner {
-      inset: 9px;
-      border-bottom-color: #cba6f7;
-      border-left-color: rgba(203, 166, 247, 0.25);
-      animation: spinRev 1.2s linear infinite;
-      filter: drop-shadow(0 0 6px rgba(203, 166, 247, 0.35));
-    }
-    .dot-core {
-      position: absolute;
-      inset: 22px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, #89b4fa, #cba6f7);
-      animation: pulse 1.4s ease-in-out infinite;
-    }
-    .loading-text {
-      font-size: 14px;
-      font-weight: 600;
-      letter-spacing: 1.6px;
-      text-transform: uppercase;
-      background: linear-gradient(90deg, #a6adc8, #cdd6f4, #89b4fa, #a6adc8);
-      background-size: 200% auto;
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      animation: shimmer 1.8s linear infinite;
-    }
-    .dots::after {
-      content: "";
-      animation: dots 1.4s steps(4, end) infinite;
-    }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    @keyframes spinRev { to { transform: rotate(-360deg); } }
-    @keyframes pulse { 0%, 100% { transform: scale(0.8); opacity: 0.6; } 50% { transform: scale(1.15); opacity: 1; } }
-    @keyframes shimmer { to { background-position: 200% center; } }
-    @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
-    @keyframes dots { 0% { content: ""; } 25% { content: "."; } 50% { content: ".."; } 75% { content: "..."; } }
+    .btn-rst { background: #f38ba8; color: #11111b; }
+    .btn-ref { background: #313244; color: #cdd6f4; }
   </style>
+</head>
+<body>
+  <div id="statusCard" class="card">
+    <h1>⚡ Storage Hub Active</h1>
+    <div class="row">
+      <div class="lbl">Linked Form</div>
+      <div id="stForm" class="val">---</div>
+    </div>
+    <div class="row">
+      <div class="lbl">Synced Counter</div>
+      <div id="stCount" class="val">0</div>
+    </div>
+    <div class="row">
+      <div class="lbl">Revision / Sync</div>
+      <div id="stRev" class="warn">---</div>
+    </div>
+    <div class="actions">
+      <button class="btn-ref" id="btnRef">🔄 Refresh</button>
+      <button class="btn-rst" id="btnClear">🗑️ Clear Hub</button>
+    </div>
+  </div>
+
   <script>
     (function () {
-      const HUB_KEY = 'sm_hub_data';
-      let receivedFirstMsg = false;
+      const APP = "sm_form_hub";
+      const HUB_KEY = "sm_hub_data";
+      const COUNT_KEY = "sm_hub_count";
+      let handled = false;
 
-      function readHub() {
+      function jp(s, d) {
         try {
-          const stored = localStorage.getItem(HUB_KEY);
-          return stored ? JSON.parse(stored) : null;
+          const v = JSON.parse(s);
+          return v === null || v === undefined ? d : v;
         } catch (e) {
-          return null;
+          return d;
         }
       }
 
-      function writeHub(obj) {
-        try {
-          localStorage.setItem(HUB_KEY, JSON.stringify(obj));
-          return true;
-        } catch (e) {
-          return false;
+      function getCountState() {
+        const raw = jp(localStorage.getItem(COUNT_KEY), null);
+        if (raw && typeof raw.count === "number") {
+          return {
+            count: Math.max(0, raw.count),
+            countResetTs: typeof raw.countResetTs === "number" ? raw.countResetTs : 0
+          };
         }
-      }
-
-      function reply(source, origin, payload) {
-        if (!source) return;
-        const target = (!origin || origin === 'null') ? '*' : origin;
-        try {
-          source.postMessage(payload, target);
-        } catch (e) {
-          try { source.postMessage(payload, '*'); } catch (e2) { }
+        const hub = jp(localStorage.getItem(HUB_KEY), null);
+        if (hub) {
+          const c = typeof hub.count === "number"
+            ? hub.count
+            : (hub.vals && typeof hub.vals._formCount === "number" ? hub.vals._formCount : 0);
+          const r = typeof hub.countResetTs === "number"
+            ? hub.countResetTs
+            : (hub.vals && typeof hub.vals._countResetTs === "number" ? hub.vals._countResetTs : 0);
+          return { count: Math.max(0, c), countResetTs: r };
         }
+        return { count: 0, countResetTs: 0 };
       }
 
-      function closeQuietly() {
-        try { window.blur(); } catch (e) { }
-        try { if (window.opener) window.opener.focus(); } catch (e) { }
-        try { window.close(); } catch (e) { }
+      function mirrorCountIntoHub(cntState) {
+        const hub = jp(localStorage.getItem(HUB_KEY), null);
+        if (!hub || typeof hub !== "object") return;
+        hub.count = cntState.count;
+        hub.countResetTs = cntState.countResetTs;
+        if (hub.vals && typeof hub.vals === "object") {
+          hub.vals._formCount = cntState.count;
+          hub.vals._countResetTs = cntState.countResetTs;
+        }
+        localStorage.setItem(HUB_KEY, JSON.stringify(hub));
       }
 
-      function buildLaunchUrl(cfg, vals, env) {
-        if (!cfg || !cfg.url) return null;
+      function mergeAndSaveCount(incCount, incResetTs) {
+        const cur = getCountState();
+        const hasInc = typeof incCount === "number" && !isNaN(incCount) && incCount >= 0;
+        const r = typeof incResetTs === "number" && !isNaN(incResetTs) ? incResetTs : 0;
+
+        let next = cur;
+        if (hasInc) {
+          if (r > cur.countResetTs) {
+            next = { count: incCount, countResetTs: r };
+          } else if (r === cur.countResetTs && incCount > cur.count) {
+            next = { count: incCount, countResetTs: cur.countResetTs };
+          }
+        }
+
+        localStorage.setItem(COUNT_KEY, JSON.stringify(next));
+        mirrorCountIntoHub(next);
+        return next;
+      }
+
+      function forceSaveCount(count, countResetTs) {
+        const next = {
+          count: Math.max(0, Number(count) || 0),
+          countResetTs: Number(countResetTs) || 0
+        };
+        localStorage.setItem(COUNT_KEY, JSON.stringify(next));
+        mirrorCountIntoHub(next);
+        return next;
+      }
+
+      function getHubData() {
+        const hub = jp(localStorage.getItem(HUB_KEY), null);
+        const cnt = getCountState();
+        if (hub && typeof hub === "object") {
+          hub.count = cnt.count;
+          hub.countResetTs = cnt.countResetTs;
+          if (hub.vals && typeof hub.vals === "object") {
+            hub.vals._formCount = cnt.count;
+            hub.vals._countResetTs = cnt.countResetTs;
+          }
+          return hub;
+        }
+        if (cnt.count > 0 || cnt.countResetTs > 0) {
+          return { count: cnt.count, countResetTs: cnt.countResetTs };
+        }
+        return null;
+      }
+
+      function saveHubData(payload) {
+        if (!payload || typeof payload !== "object") return getHubData();
+        const incCount = typeof payload.count === "number"
+          ? payload.count
+          : (payload.vals && typeof payload.vals._formCount === "number" ? payload.vals._formCount : undefined);
+        const incReset = typeof payload.countResetTs === "number"
+          ? payload.countResetTs
+          : (payload.vals && typeof payload.vals._countResetTs === "number" ? payload.vals._countResetTs : 0);
+
+        const cnt = mergeAndSaveCount(incCount, incReset);
+        const existing = jp(localStorage.getItem(HUB_KEY), null) || {};
+        const next = Object.assign({}, existing, payload);
+        next.count = cnt.count;
+        next.countResetTs = cnt.countResetTs;
+        if (next.vals && typeof next.vals === "object") {
+          next.vals._formCount = cnt.count;
+          next.vals._countResetTs = cnt.countResetTs;
+        }
+        localStorage.setItem(HUB_KEY, JSON.stringify(next));
+        return next;
+      }
+
+      function getFieldBind(fId, cfg, vals) {
+        const custom = vals && vals._envMap && vals._envMap[fId];
+        if (custom === "manual") return "";
+        if (custom === "gulp" || custom === "webviz" || custom === "roadEvent") return custom;
+        if (cfg && cfg.mapping) {
+          if (cfg.mapping.gulp === fId) return "gulp";
+          if (cfg.mapping.webviz === fId) return "webviz";
+          if (cfg.mapping.roadEvent === fId) return "roadEvent";
+        }
+        return "";
+      }
+
+      function buildFormUrl(cfg, vals, env) {
+        if (!cfg || !cfg.url || !Array.isArray(cfg.fields)) return null;
         const ps = new URLSearchParams();
-        ps.append('usp', 'pp_url');
-        const fields = Array.isArray(cfg.fields) ? cfg.fields : [];
-        const mapping = (cfg.mapping && typeof cfg.mapping === 'object') ? cfg.mapping : {};
-        const v = (vals && typeof vals === 'object') ? vals : {};
-        const e = env || {};
+        ps.append("usp", "pp_url");
+        const v = vals && typeof vals === "object" ? vals : {};
+        const e = env && typeof env === "object" ? env : {};
+        const usedBinds = {};
 
-        fields.forEach(function (f) {
-          const sk = Object.keys(mapping).filter(function (k) { return mapping[k] === f.id; })[0];
+        cfg.fields.forEach(function (f) {
           let val = v[f.id];
-          if ((val === undefined || val === null || val === '') && sk) val = v[sk];
-          if (e.isGulp) {
-            if (sk === 'gulp' && e.autoGulp) val = e.autoGulp;
-            else if (sk === 'webviz' && e.autoWebviz) val = e.autoWebviz;
-            else if (sk === 'roadEvent' && e.autoSeg) val = e.autoSeg;
+          const sk = cfg.mapping
+            ? Object.keys(cfg.mapping).find(function (k) { return cfg.mapping[k] === f.id; })
+            : null;
+          if ((val === undefined || val === null || val === "") && sk) val = v[sk];
+
+          const bind = getFieldBind(f.id, cfg, v);
+          if (bind) usedBinds[bind] = true;
+
+          if (e.isGulp && bind) {
+            if (bind === "gulp" && e.autoGulp) val = e.autoGulp;
+            else if (bind === "webviz" && e.autoWebviz) val = e.autoWebviz;
+            else if (bind === "roadEvent" && e.autoSeg) val = e.autoSeg;
           }
-          if (val !== undefined && val !== null && String(val) !== '') {
-            ps.append('entry.' + f.id, String(val));
+
+          if (val !== undefined && val !== null && String(val) !== "") {
+            ps.append("entry." + f.id, String(val));
           }
         });
 
-        if (e.autoGulp && !mapping.gulp) ps.append('gulp_fallback', e.autoGulp);
-        if (e.autoWebviz && !mapping.webviz) ps.append('webviz_fallback', e.autoWebviz);
-        if (e.autoSeg && !mapping.roadEvent) ps.append('seg_fallback', e.autoSeg);
+        if (e.autoGulp && !usedBinds.gulp) ps.append("gulp_fallback", e.autoGulp);
+        if (e.autoWebviz && !usedBinds.webviz) ps.append("webviz_fallback", e.autoWebviz);
+        if (e.autoSeg && !usedBinds.roadEvent) ps.append("seg_fallback", e.autoSeg);
 
-        return cfg.url + '?' + ps.toString();
+        return cfg.url + "?" + ps.toString();
       }
 
-      function handleSet(rawPayload, source, origin) {
-        const payload = rawPayload && typeof rawPayload === 'object' ? Object.assign({}, rawPayload) : {};
-        const stored = readHub();
-        if (typeof payload.count !== 'number' && stored && typeof stored.count === 'number') {
-          payload.count = stored.count;
-        }
-        writeHub(payload);
-        reply(source, origin, {
-          app: 'sm_form_hub',
-          action: 'SAVED',
-          data: payload
-        });
-      }
-
-      function handleSyncCount(rawIncoming, source, origin) {
-        const incoming = rawIncoming && typeof rawIncoming === 'object' ? rawIncoming : {};
-        const stored = readHub() || Object.assign({}, incoming);
-        if (typeof incoming.count === 'number') {
-          stored.count = incoming.count;
-          if (!stored.vals || typeof stored.vals !== 'object') stored.vals = {};
-          stored.vals._formCount = incoming.count;
-        }
-        if (typeof incoming.countResetTs === 'number') {
-          stored.countResetTs = incoming.countResetTs;
-          if (!stored.vals || typeof stored.vals !== 'object') stored.vals = {};
-          stored.vals._countResetTs = incoming.countResetTs;
-        }
-        writeHub(stored);
-        reply(source, origin, {
-          app: 'sm_form_hub',
-          action: 'SAVED',
-          data: stored
-        });
-      }
-
-      function handleLaunch(data, source, origin) {
-        const stored = readHub();
-        const fb = data && data.fallback && typeof data.fallback === 'object' ? data.fallback : null;
-        const preferLocal = Boolean(data && data.preferLocal);
-        let active = null;
-        const hasStored = Boolean(stored && stored.cfg && stored.cfg.url);
-        const hasFb = Boolean(fb && fb.cfg && fb.cfg.url);
-
-        if (preferLocal && hasFb) {
-          active = Object.assign({}, fb);
-        } else if (hasStored && (!hasFb || (stored.ts || 0) >= (fb.ts || 0))) {
-          active = Object.assign({}, stored);
-        } else if (hasFb) {
-          active = Object.assign({}, fb);
-        } else if (stored) {
-          active = Object.assign({}, stored);
-        }
-
-        if (active) {
-          const other = (active === stored || (stored && active.rev === stored.rev)) ? fb : stored;
-          let curResetTs = (typeof active.countResetTs === 'number')
-            ? active.countResetTs
-            : (active.vals && typeof active.vals._countResetTs === 'number' ? active.vals._countResetTs : 0);
-          let curCount = (typeof active.count === 'number')
-            ? active.count
-            : (active.vals && typeof active.vals._formCount === 'number' ? active.vals._formCount : 0);
-
-          if (other && typeof other === 'object') {
-            const otherResetTs = (typeof other.countResetTs === 'number')
-              ? other.countResetTs
-              : (other.vals && typeof other.vals._countResetTs === 'number' ? other.vals._countResetTs : 0);
-            const otherCount = (typeof other.count === 'number')
-              ? other.count
-              : (other.vals && typeof other.vals._formCount === 'number' ? other.vals._formCount : 0);
-            if (otherResetTs > curResetTs) {
-              curResetTs = otherResetTs;
-              curCount = otherCount;
-            } else if (otherResetTs === curResetTs && otherCount > curCount) {
-              curCount = otherCount;
-            }
-          }
-
-          active.count = curCount + 1;
-          active.countResetTs = curResetTs;
-          if (active.vals && typeof active.vals === 'object') {
-            active.vals = Object.assign({}, active.vals, {
-              _formCount: active.count,
-              _countResetTs: curResetTs
-            });
-          }
-          writeHub(active);
-        }
-
-        reply(source, origin, {
-          app: 'sm_form_hub',
-          action: 'LAUNCHED',
-          data: active
-        });
-
-        const finalUrl = active ? buildLaunchUrl(active.cfg, active.vals, data && data.env) : null;
-        if (finalUrl) {
-          window.location.replace(finalUrl);
-        }
-      }
-
-      // Fast Zero-Paint URL Hash execution in <head> before DOM paint
-      const rawHash = (window.location && window.location.hash) || '';
-      if (rawHash) {
+      function reply(target, msg) {
         try {
-          if (rawHash === '#GET') {
-            receivedFirstMsg = true;
-            reply(window.opener, '*', {
-              app: 'sm_form_hub',
-              action: 'RESPONSE',
-              data: readHub()
-            });
-            closeQuietly();
-            return;
-          } else if (rawHash.indexOf('#SET=') === 0) {
-            receivedFirstMsg = true;
-            const setPayload = JSON.parse(decodeURIComponent(rawHash.slice(5)));
-            handleSet(setPayload, window.opener, '*');
-            closeQuietly();
-            return;
-          } else if (rawHash.indexOf('#SYNC_COUNT=') === 0) {
-            receivedFirstMsg = true;
-            const cntPayload = JSON.parse(decodeURIComponent(rawHash.slice(12)));
-            handleSyncCount(cntPayload, window.opener, '*');
-            closeQuietly();
-            return;
-          } else if (rawHash.indexOf('#LAUNCH=') === 0) {
-            receivedFirstMsg = true;
-            const launchPayload = JSON.parse(decodeURIComponent(rawHash.slice(8)));
-            handleLaunch(launchPayload, window.opener, '*');
-            return;
+          if (target) target.postMessage(Object.assign({ app: APP }, msg), "*");
+        } catch (e) {}
+      }
+
+      function handleAction(action, payload, reqObj, targetWin) {
+        if (handled) return;
+        handled = true;
+
+        if (action === "GET") {
+          reply(targetWin, { action: "RESPONSE", data: getHubData() });
+          setTimeout(function () { try { window.close(); } catch (e) {} }, 150);
+          return;
+        }
+
+        if (action === "SET") {
+          const saved = saveHubData(payload);
+          reply(targetWin, { action: "SAVED", data: saved });
+          setTimeout(function () { try { window.close(); } catch (e) {} }, 150);
+          return;
+        }
+
+        if (action === "SYNC_COUNT") {
+          const cnt = mergeAndSaveCount(payload && payload.count, payload && payload.countResetTs);
+          reply(targetWin, { action: "SAVED", data: cnt });
+          setTimeout(function () { try { window.close(); } catch (e) {} }, 150);
+          return;
+        }
+
+        if (action === "LAUNCH") {
+          const req = reqObj || {};
+          const fb = req.fallback && typeof req.fallback === "object" ? req.fallback : {};
+          const hub = getHubData();
+
+          const hubValid = Boolean(hub && hub.cfg && hub.cfg.url && Array.isArray(hub.cfg.fields) && hub.cfg.fields.length);
+          const fbValid = Boolean(fb && fb.cfg && fb.cfg.url && Array.isArray(fb.cfg.fields) && fb.cfg.fields.length);
+
+          let chosen = null;
+          if (req.preferLocal && fbValid) {
+            chosen = fb;
+            if (!hubValid || (fb.ts || 0) >= (hub.ts || 0)) {
+              saveHubData(fb);
+            }
+          } else if (hubValid && (!fbValid || (hub.ts || 0) >= (fb.ts || 0))) {
+            chosen = hub;
+          } else if (fbValid) {
+            chosen = fb;
+            saveHubData(fb);
           }
-        } catch (e) {
-          // Fall through to postMessage handshake if hash decode fails
-          receivedFirstMsg = false;
+
+          const fbCount = typeof fb.count === "number"
+            ? fb.count
+            : (fb.vals && typeof fb.vals._formCount === "number" ? fb.vals._formCount : undefined);
+          const fbReset = typeof fb.countResetTs === "number"
+            ? fb.countResetTs
+            : (fb.vals && typeof fb.vals._countResetTs === "number" ? fb.vals._countResetTs : 0);
+
+          const baseCnt = mergeAndSaveCount(fbCount, fbReset);
+          const nextCnt = forceSaveCount(baseCnt.count + 1, baseCnt.countResetTs);
+          const latestData = getHubData();
+
+          reply(targetWin, {
+            action: "LAUNCHED",
+            data: latestData,
+            count: nextCnt.count,
+            countResetTs: nextCnt.countResetTs
+          });
+
+          const formUrl = chosen ? buildFormUrl(chosen.cfg, chosen.vals, req.env) : null;
+          if (formUrl) {
+            setTimeout(function () { location.replace(formUrl); }, 25);
+          } else {
+            showStatusCard();
+          }
         }
       }
 
-      window.addEventListener('message', function (event) {
-        const data = event.data;
-        if (!data || data.app !== 'sm_form_hub') return;
-        receivedFirstMsg = true;
+      function tryHash() {
+        const h = location.hash || "";
+        if (!h) return false;
+        const target = window.opener || null;
 
-        if (data.action === 'GET') {
-          reply(event.source, event.origin, {
-            app: 'sm_form_hub',
-            action: 'RESPONSE',
-            data: readHub()
-          });
-        } else if (data.action === 'SET') {
-          handleSet(data.payload, event.source, event.origin);
-        } else if (data.action === 'SYNC_COUNT') {
-          handleSyncCount(data.payload, event.source, event.origin);
-        } else if (data.action === 'LAUNCH') {
-          handleLaunch(data, event.source, event.origin);
+        if (h === "#GET") {
+          handleAction("GET", null, null, target);
+          return true;
+        }
+        if (h.indexOf("#SET=") === 0) {
+          const p = jp(decodeURIComponent(h.slice(5)), null);
+          handleAction("SET", p, null, target);
+          return true;
+        }
+        if (h.indexOf("#SYNC_COUNT=") === 0) {
+          const p = jp(decodeURIComponent(h.slice(12)), null);
+          handleAction("SYNC_COUNT", p, null, target);
+          return true;
+        }
+        if (h.indexOf("#LAUNCH=") === 0) {
+          const r = jp(decodeURIComponent(h.slice(8)), null);
+          handleAction("LAUNCH", null, r, target);
+          return true;
+        }
+        return false;
+      }
+
+      function showStatusCard() {
+        const card = document.getElementById("statusCard");
+        const data = getHubData();
+        const cnt = getCountState();
+        document.getElementById("stForm").textContent =
+          data && data.cfg && data.cfg.title ? data.cfg.title : "No Form Saved Yet";
+        document.getElementById("stCount").textContent = String(cnt.count);
+        document.getElementById("stRev").textContent =
+          data && data.rev ? "#" + data.rev : "Empty";
+        card.style.display = "block";
+      }
+
+      document.getElementById("btnRef").onclick = showStatusCard;
+      document.getElementById("btnClear").onclick = function () {
+        if (confirm("Clear all Storage Hub data and reset counter?")) {
+          localStorage.removeItem(HUB_KEY);
+          localStorage.removeItem(COUNT_KEY);
+          showStatusCard();
+        }
+      };
+
+      window.addEventListener("message", function (ev) {
+        const d = ev && ev.data;
+        if (!d || d.app !== APP) return;
+        const target = ev.source || window.opener || null;
+        if (d.action === "GET" || d.action === "SET" || d.action === "SYNC_COUNT") {
+          handleAction(d.action, d.payload, null, target);
+        } else if (d.action === "LAUNCH") {
+          handleAction("LAUNCH", null, d, target);
         }
       });
 
-      if (window.opener) {
-        function sendReady() {
-          try {
-            window.opener.postMessage({ app: 'sm_form_hub', action: 'READY' }, '*');
-          } catch (e) { }
+      if (!tryHash()) {
+        if (window.opener) {
+          reply(window.opener, { action: "READY" });
+        } else {
+          showStatusCard();
         }
-        sendReady();
-        let retries = 0;
-        const iv = setInterval(function () {
-          retries++;
-          if (receivedFirstMsg || retries >= 10 || !window.opener) {
-            clearInterval(iv);
-            return;
-          }
-          sendReady();
-        }, 150);
       }
     })();
   </script>
-</head>
-
-<body>
-  <div id="status" class="loader-wrap" role="status" aria-live="polite">
-    <div class="spinner" aria-hidden="true">
-      <div class="ring ring-outer"></div>
-      <div class="ring ring-inner"></div>
-      <div class="dot-core"></div>
-    </div>
-    <div class="loading-text">Loading<span class="dots"></span></div>
-  </div>
 </body>
-
 </html>
