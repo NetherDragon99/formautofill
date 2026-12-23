@@ -219,10 +219,7 @@
       opacity: 1;
     }
     #wrapFrame.theme-dark {
-      filter: invert(0.9) hue-rotate(180deg) brightness(1.06) contrast(1.1) saturate(0.82);
-    }
-    #wrapFrame.theme-crisp {
-      filter: grayscale(1) invert(0.9) brightness(1.06) contrast(1.14);
+      filter: invert(0.9) hue-rotate(180deg) sepia(0.45) hue-rotate(185deg) brightness(0.9) contrast(1.12);
     }
     #wrapFrame.theme-light {
       filter: none;
@@ -231,7 +228,7 @@
 </head>
 <body>
   <div id="statusCard" class="card">
-    <h1>Storage Hub Active <span class="ver">v5</span></h1>
+    <h1>Storage Hub Active <span class="ver">v9</span></h1>
     <div class="row">
       <div class="lbl">Linked Form</div>
       <div id="stForm" class="val">---</div>
@@ -258,14 +255,14 @@
       </div>
       <div class="w-btns">
         <span id="wCount">0</span>
-        <button id="wToggle" title="Switch dark mode style">🌙 Dark</button>
-        <button id="wDirect" title="Open directly without wrapper">↗ Direct</button>
+        <button id="wToggle" title="Toggle Dark / Light mode">🌙 Dark</button>
+        <button id="wDirect" title="Open official Google Form directly">↗ Direct</button>
       </div>
     </div>
     <div id="wrapMain">
       <div id="wrapLoader">
         <div class="spinner"></div>
-        <span>Loading form...</span>
+        <span>Loading official Google Form...</span>
       </div>
       <iframe id="wrapFrame" class="theme-dark" allow="clipboard-read; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
     </div>
@@ -277,8 +274,7 @@
       const HUB_KEY = "sm_hub_data";
       const COUNT_KEY = "sm_hub_count";
       const THEME_KEY = "sm_hub_theme";
-      const THEMES = ["dark", "crisp", "light"];
-      const THEME_LABELS = { dark: "🌙 Dark", crisp: "🖤 Crisp", light: "☀️ Light" };
+      const THEME_LABELS = { dark: "🌙 Dark", light: "☀️ Light" };
       let handled = false;
 
       function jp(s, d) {
@@ -436,7 +432,13 @@
             else if (bind === "roadEvent" && e.autoSeg) val = e.autoSeg;
           }
 
-          if (val !== undefined && val !== null && String(val) !== "") {
+          if (Array.isArray(val)) {
+            val.forEach(function (item) {
+              if (item !== undefined && item !== null && String(item) !== "") {
+                ps.append("entry." + f.id, String(item));
+              }
+            });
+          } else if (val !== undefined && val !== null && String(val) !== "") {
             ps.append("entry." + f.id, String(val));
           }
         });
@@ -450,17 +452,15 @@
 
       function getSavedTheme() {
         try {
-          const t = localStorage.getItem(THEME_KEY);
-          if (t === "mono" || t === "slate" || t === "calm") return "dark";
-          return THEMES.indexOf(t) > -1 ? t : "dark";
+          return localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
         } catch (e) {
           return "dark";
         }
       }
 
       function applyWrapTheme(frame, tBtn, theme) {
-        const chosen = THEMES.indexOf(theme) > -1 ? theme : "dark";
-        frame.classList.remove("theme-dark", "theme-crisp", "theme-light");
+        const chosen = theme === "light" ? "light" : "dark";
+        frame.classList.remove("theme-dark", "theme-light");
         frame.classList.add("theme-" + chosen);
         tBtn.textContent = THEME_LABELS[chosen];
         try { localStorage.setItem(THEME_KEY, chosen); } catch (e) {}
@@ -492,12 +492,11 @@
           frame.classList.add("is-ready");
         }
         frame.onload = reveal;
-        setTimeout(reveal, 4000);
+        setTimeout(reveal, 3500);
         frame.src = embedUrl;
 
         tBtn.onclick = function () {
-          const idx = (THEMES.indexOf(curTheme) + 1) % THEMES.length;
-          curTheme = applyWrapTheme(frame, tBtn, THEMES[idx]);
+          curTheme = applyWrapTheme(frame, tBtn, curTheme === "dark" ? "light" : "dark");
         };
         dBtn.onclick = function () {
           location.href = formUrl;
@@ -574,7 +573,7 @@
           });
 
           const formUrl = chosen ? buildFormUrl(chosen.cfg, chosen.vals, req.env) : null;
-          const useDarkWrap = Boolean(chosen && chosen.vals && chosen.vals.darkModeForm && chosen.vals.darkModeWrap !== false);
+          const useDarkWrap = Boolean(chosen && chosen.vals && chosen.vals.darkModeForm && chosen.vals.darkModeWrap === true);
           if (formUrl && useDarkWrap) {
             showDarkWrapper(formUrl, chosen.cfg.title, nextCnt.count);
           } else if (formUrl) {
