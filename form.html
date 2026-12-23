@@ -52,6 +52,45 @@
     }
     .btn-rst { background: #f38ba8; color: #11111b; }
     .btn-ref { background: #313244; color: #cdd6f4; }
+    #wrapBox {
+      display: none;
+      flex-direction: column;
+      width: 100vw;
+      height: 100vh;
+      background: #11111b;
+    }
+    #wrapBar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 12px;
+      background: #181825;
+      border-bottom: 1px solid #313244;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    #wrapBar .w-title {
+      color: #cdd6f4;
+      font-weight: 700;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #wrapBar .w-btns { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    #wrapBar button { flex: none; padding: 5px 9px; font-size: 11px; }
+    #wToggle { background: #313244; color: #f9e2af; }
+    #wDirect { background: #89b4fa; color: #11111b; }
+    #wCount { color: #a6e3a1; font-weight: 700; font-size: 11px; margin-right: 4px; }
+    #wrapFrame {
+      flex: 1;
+      width: 100%;
+      border: 0;
+      background: #ffffff;
+    }
+    #wrapFrame.is-dark {
+      filter: invert(0.91) hue-rotate(180deg);
+    }
   </style>
 </head>
 <body>
@@ -75,6 +114,18 @@
     </div>
   </div>
 
+  <div id="wrapBox">
+    <div id="wrapBar">
+      <span class="w-title" id="wTitle">Google Form</span>
+      <div class="w-btns">
+        <span id="wCount">📊 0</span>
+        <button id="wToggle">☀️ Light</button>
+        <button id="wDirect">↗ Open Direct</button>
+      </div>
+    </div>
+    <iframe id="wrapFrame" class="is-dark" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  </div>
+
   <script>
     (function () {
       const APP = "sm_form_hub";
@@ -88,6 +139,14 @@
           return v === null || v === undefined ? d : v;
         } catch (e) {
           return d;
+        }
+      }
+
+      function safeDecode(s) {
+        try {
+          return decodeURIComponent(s);
+        } catch (e) {
+          return s;
         }
       }
 
@@ -241,6 +300,36 @@
         return cfg.url + "?" + ps.toString();
       }
 
+      function showDarkWrapper(formUrl, title, count) {
+        const card = document.getElementById("statusCard");
+        const box = document.getElementById("wrapBox");
+        const frame = document.getElementById("wrapFrame");
+        const tBtn = document.getElementById("wToggle");
+        const dBtn = document.getElementById("wDirect");
+        const embedUrl = formUrl + (formUrl.indexOf("?") > -1 ? "&" : "?") + "embedded=true";
+
+        document.body.style.padding = "0";
+        document.body.style.overflow = "hidden";
+        document.body.style.display = "block";
+        card.style.display = "none";
+        box.style.display = "flex";
+        document.title = (title || "Google Form") + " — Dark";
+        document.getElementById("wTitle").textContent = "🌙 " + (title || "Google Form");
+        document.getElementById("wCount").textContent = "📊 " + String(count);
+
+        frame.classList.add("is-dark");
+        tBtn.textContent = "☀️ Light";
+        frame.src = embedUrl;
+
+        tBtn.onclick = function () {
+          const dark = frame.classList.toggle("is-dark");
+          tBtn.textContent = dark ? "☀️ Light" : "🌙 Dark";
+        };
+        dBtn.onclick = function () {
+          location.href = formUrl;
+        };
+      }
+
       function reply(target, msg) {
         try {
           if (target) target.postMessage(Object.assign({ app: APP }, msg), "*");
@@ -311,7 +400,10 @@
           });
 
           const formUrl = chosen ? buildFormUrl(chosen.cfg, chosen.vals, req.env) : null;
-          if (formUrl) {
+          const useDarkWrap = Boolean(chosen && chosen.vals && chosen.vals.darkModeForm && chosen.vals.darkModeWrap);
+          if (formUrl && useDarkWrap) {
+            showDarkWrapper(formUrl, chosen.cfg.title, nextCnt.count);
+          } else if (formUrl) {
             setTimeout(function () { location.replace(formUrl); }, 25);
           } else {
             showStatusCard();
@@ -329,17 +421,17 @@
           return true;
         }
         if (h.indexOf("#SET=") === 0) {
-          const p = jp(decodeURIComponent(h.slice(5)), null);
+          const p = jp(safeDecode(h.slice(5)), null);
           handleAction("SET", p, null, target);
           return true;
         }
         if (h.indexOf("#SYNC_COUNT=") === 0) {
-          const p = jp(decodeURIComponent(h.slice(12)), null);
+          const p = jp(safeDecode(h.slice(12)), null);
           handleAction("SYNC_COUNT", p, null, target);
           return true;
         }
         if (h.indexOf("#LAUNCH=") === 0) {
-          const r = jp(decodeURIComponent(h.slice(8)), null);
+          const r = jp(safeDecode(h.slice(8)), null);
           handleAction("LAUNCH", null, r, target);
           return true;
         }
