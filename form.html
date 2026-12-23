@@ -56,6 +56,16 @@
       box-shadow: 0 0 10px rgba(59,130,246,.7);
       flex-shrink: 0;
     }
+    .ver {
+      margin-left: auto;
+      font-size: 10px;
+      font-weight: 700;
+      color: #93c5fd;
+      background: #1e2432;
+      border: 1px solid #2e3649;
+      border-radius: 999px;
+      padding: 2px 7px;
+    }
     .row {
       background: #11151d;
       border: 1px solid #232a38;
@@ -157,7 +167,7 @@
     #wToggle {
       background: #1a202d;
       border-color: #2b3345;
-      color: #cbd5e1;
+      color: #e2e8f0;
     }
     #wDirect {
       background: #2563eb;
@@ -184,16 +194,7 @@
       background: #0d1016;
       color: #8c97ae;
       font-size: 12px;
-      z-index: 3;
-    }
-    #wrapTint {
-      position: absolute;
-      inset: 0;
-      background: #1d4ed8;
-      opacity: 0;
-      pointer-events: none;
       z-index: 2;
-      transition: opacity .2s ease;
     }
     .spinner {
       width: 24px;
@@ -212,16 +213,16 @@
       border: 0;
       background: #ffffff;
       opacity: 0;
-      transition: opacity .22s ease, filter .2s ease;
+      transition: opacity .2s ease, filter .18s ease;
     }
     #wrapFrame.is-ready {
       opacity: 1;
     }
-    #wrapFrame.theme-slate {
-      filter: grayscale(0.85) invert(0.92) brightness(0.95) contrast(1.06);
+    #wrapFrame.theme-dark {
+      filter: invert(0.9) hue-rotate(180deg) brightness(1.06) contrast(1.1) saturate(0.82);
     }
-    #wrapFrame.theme-calm {
-      filter: invert(0.91) hue-rotate(180deg) saturate(0.4) brightness(0.96) contrast(1.05);
+    #wrapFrame.theme-crisp {
+      filter: grayscale(1) invert(0.9) brightness(1.06) contrast(1.14);
     }
     #wrapFrame.theme-light {
       filter: none;
@@ -230,7 +231,7 @@
 </head>
 <body>
   <div id="statusCard" class="card">
-    <h1>Storage Hub Active</h1>
+    <h1>Storage Hub Active <span class="ver">v5</span></h1>
     <div class="row">
       <div class="lbl">Linked Form</div>
       <div id="stForm" class="val">---</div>
@@ -257,7 +258,7 @@
       </div>
       <div class="w-btns">
         <span id="wCount">0</span>
-        <button id="wToggle" title="Switch dark mode style">🎨 Slate</button>
+        <button id="wToggle" title="Switch dark mode style">🌙 Dark</button>
         <button id="wDirect" title="Open directly without wrapper">↗ Direct</button>
       </div>
     </div>
@@ -266,8 +267,7 @@
         <div class="spinner"></div>
         <span>Loading form...</span>
       </div>
-      <iframe id="wrapFrame" class="theme-slate" allow="clipboard-read; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
-      <div id="wrapTint"></div>
+      <iframe id="wrapFrame" class="theme-dark" allow="clipboard-read; clipboard-write" referrerpolicy="strict-origin-when-cross-origin"></iframe>
     </div>
   </div>
 
@@ -277,8 +277,8 @@
       const HUB_KEY = "sm_hub_data";
       const COUNT_KEY = "sm_hub_count";
       const THEME_KEY = "sm_hub_theme";
-      const THEMES = ["slate", "calm", "light"];
-      const THEME_LABELS = { slate: "🎨 Slate", calm: "🌙 Calm", light: "☀️ Light" };
+      const THEMES = ["dark", "crisp", "light"];
+      const THEME_LABELS = { dark: "🌙 Dark", crisp: "🖤 Crisp", light: "☀️ Light" };
       let handled = false;
 
       function jp(s, d) {
@@ -451,18 +451,17 @@
       function getSavedTheme() {
         try {
           const t = localStorage.getItem(THEME_KEY);
-          if (t === "mono") return "slate";
-          return THEMES.indexOf(t) > -1 ? t : "slate";
+          if (t === "mono" || t === "slate" || t === "calm") return "dark";
+          return THEMES.indexOf(t) > -1 ? t : "dark";
         } catch (e) {
-          return "slate";
+          return "dark";
         }
       }
 
-      function applyWrapTheme(frame, tint, tBtn, theme) {
-        const chosen = THEMES.indexOf(theme) > -1 ? theme : "slate";
-        frame.classList.remove("theme-slate", "theme-calm", "theme-light");
+      function applyWrapTheme(frame, tBtn, theme) {
+        const chosen = THEMES.indexOf(theme) > -1 ? theme : "dark";
+        frame.classList.remove("theme-dark", "theme-crisp", "theme-light");
         frame.classList.add("theme-" + chosen);
-        tint.style.opacity = chosen === "slate" ? "0.08" : "0";
         tBtn.textContent = THEME_LABELS[chosen];
         try { localStorage.setItem(THEME_KEY, chosen); } catch (e) {}
         return chosen;
@@ -472,7 +471,6 @@
         const card = document.getElementById("statusCard");
         const box = document.getElementById("wrapBox");
         const frame = document.getElementById("wrapFrame");
-        const tint = document.getElementById("wrapTint");
         const loader = document.getElementById("wrapLoader");
         const tBtn = document.getElementById("wToggle");
         const dBtn = document.getElementById("wDirect");
@@ -485,7 +483,7 @@
         document.getElementById("wTitle").textContent = title || "Google Form";
         document.getElementById("wCount").textContent = "📊 " + String(count);
 
-        let curTheme = applyWrapTheme(frame, tint, tBtn, getSavedTheme());
+        let curTheme = applyWrapTheme(frame, tBtn, getSavedTheme());
         let revealed = false;
         function reveal() {
           if (revealed) return;
@@ -499,7 +497,7 @@
 
         tBtn.onclick = function () {
           const idx = (THEMES.indexOf(curTheme) + 1) % THEMES.length;
-          curTheme = applyWrapTheme(frame, tint, tBtn, THEMES[idx]);
+          curTheme = applyWrapTheme(frame, tBtn, THEMES[idx]);
         };
         dBtn.onclick = function () {
           location.href = formUrl;
